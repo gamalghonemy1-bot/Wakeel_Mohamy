@@ -166,7 +166,7 @@ function addT(){const v=$('#s_t').value.trim();if(v&&!S.types.includes(v)){S.typ
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!Array.isArray(d.cases))throw 0;if(confirm('استبدال البيانات الحالية؟')){S=Object.assign(S,d);save();render()}}catch(e){alert('ملف غير صالح')}}
 
 if(S.pw){S.pw='';save()}
-const API='https://REPLACE_WITH_YOUR_WORKER.workers.dev';
+const API='https://lawyer-agent-api.galmohandeson4.workers.dev/analyze';
 let DEV=localStorage.getItem('la_dev');if(!DEV){DEV=(crypto.randomUUID?crypto.randomUUID():Date.now()+''+Math.random());localStorage.setItem('la_dev',DEV)}
 let CODE=localStorage.getItem('la_code')||'',ST=null;
 const post=(p,b)=>fetch(API+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
