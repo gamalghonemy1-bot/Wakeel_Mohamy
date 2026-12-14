@@ -21,7 +21,9 @@ jobs:
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           KS_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          echo "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 -d > android/app/release.keystore
+          B=$(echo "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | grep -o 'MII[A-Za-z0-9+/=]*' | head -1 || true)
+          echo "secret length: ${#KEYSTORE_BASE64}, extracted: ${#B}, expected: 3532"
+          echo "$B" | base64 -d > android/app/release.keystore
           keytool -list -keystore android/app/release.keystore -storepass "$KS_PASS" -alias "$KS_ALIAS" > /dev/null || { echo "::error::KEYSTORE_BASE64 secret is corrupted or password/alias is wrong"; exit 1; }
           python3 - <<'PY'
           import re
