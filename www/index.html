@@ -155,7 +155,8 @@ async function dl(name,data){try{const C=Capacitor.Plugins,t=typeof data==='stri
 async function b64(f){const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=bm.width*k;cv.height=bm.height*k;cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.8).split(',')[1]}
 function expDoc(){dl('مذكرة.doc',new Blob(['\ufeff<html dir="rtl"><meta charset="utf-8"><body style="font-family:Arial"><pre style="white-space:pre-wrap;font-family:Arial">'+esc(aiText)+'</pre></body></html>'],{type:'application/msword'}))}
 function set(){
- return `
+ return `<div class="card"><b>الترخيص</b><div class="mu">${ST&&ST.plan==='full'?'نسخة كاملة مفعّلة':'نسخة تجريبية'}</div><input id="lk2" dir="ltr" placeholder="كود التفعيل"><button class="b" onclick="act2()">تفعيل النسخة الكاملة</button><div id="lerr2" class="mu"></div></div>
+ 
  <div class="card"><b>نسخ احتياطي</b><button class="b" onclick="dl('backup-lawyer.json',new Blob([JSON.stringify(S)],{type:'application/json'}))">تصدير نسخة احتياطية</button>
  <label>استعادة من ملف</label><input type="file" accept=".json" onchange="restore(this)"></div>
  <div class="card"><b>الاختصاصات</b><div>${S.types.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div><input id="s_t" placeholder="اختصاص جديد"><button class="b s" onclick="addT()">إضافة</button></div>
@@ -179,6 +180,7 @@ function gate(){
  if(ST&&ST.ok){$('#lock').hidden=true;$('#ttl').textContent=ST.plan==='trial'?'وكيل محامي — تجريبي: باقي '+ST.left+' يوم':'وكيل محامي'}
  else{$('#lock').hidden=false;$('#lmsg').textContent=ST&&ST.offline?'يلزم اتصال بالإنترنت للتحقق من الترخيص.':'انتهت النسخة التجريبية (10 أيام) أو الكود غير صالح. أدخل كود التفعيل للاستمرار.'}
 }
+async function act2(){const v=$('#lk2').value.trim();try{const r=await post('/activate',{device:DEV,code:v});if(r.ok){CODE=v;localStorage.setItem('la_code',v);await status();render()}else $('#lerr2').textContent=r.reason==='used'?'الكود مستخدم على جهاز آخر':'الكود غير صحيح'}catch(e){$('#lerr2').textContent='تعذر الاتصال بالخادم'}}
 async function activate(){
  const v=$('#lk').value.trim();
  try{const r=await post('/activate',{device:DEV,code:v});if(r.ok){CODE=v;localStorage.setItem('la_code',v);await status()}else $('#lerr').textContent=r.reason==='used'?'الكود مستخدم على جهاز آخر':'الكود غير صحيح'}
