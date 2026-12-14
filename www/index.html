@@ -26,7 +26,7 @@ pre.out{white-space:pre-wrap;font-family:inherit;line-height:1.9;margin:0}
 #lock[hidden]{display:none}#lock{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;align-items:center;justify-content:center;padding:20px}
 </style></head><body>
 
-<div id="lock" hidden><div class="card" style="width:100%;max-width:340px;text-align:center"><h2>⚖️ وكيل محامي</h2><p id="lmsg"></p><input id="lk" placeholder="كود التفعيل" dir="ltr"><button class="b" onclick="activate()">تفعيل</button><div id="lerr" class="mu"></div><button class="b s" onclick="dl('backup-lawyer.json',new Blob([JSON.stringify(S)],{type:'application/json'}))">تصدير نسخة احتياطية لبياناتك</button></div></div>
+<div id="lock" hidden><div class="card" style="width:100%;max-width:340px;text-align:center"><h2>⚖️ وكيل محامي</h2><p id="lmsg"></p><input id="lk" placeholder="كود التفعيل" dir="ltr"><button class="b" onclick="activate()">تفعيل</button><div id="lerr" class="mu"></div><button class="b s" onclick="exportAll()">تصدير نسخة احتياطية لبياناتك</button></div></div>
 <header><span id="ttl">وكيل محامي</span></header>
 <main id="m"></main>
 <nav id="nv"></nav>
@@ -93,7 +93,7 @@ function detail(){
  const rows=[['رقم القضية',c.no],['النوع',c.type],['المحكمة',c.court],['الخصم',c.opp],['الجلسة القادمة',c.date],['الملخص',c.sum],['آخر إجراء',c.last],['المطلوب للجلسة',c.todo],['ملاحظات',c.notes]];
  const same=S.cases.filter(x=>x.client===c.client&&x.id!==c.id);
  return `<div class="card"><h3>${esc(c.client)}</h3>${rows.map(r=>`<div><span class="mu">${r[0]}:</span> ${esc(r[1])||'—'}</div>`).join('')}</div>
- ${same.length?`<div class="card"><b>قضايا أخرى لنفس الموكل</b>${same.map(x=>`<div onclick="go('detail','${x.id}')">${esc(x.no)} — ${esc(x.type)}</div>`).join('')}</div>`:''}
+ ${sessCard(c)}${docsCard(c)}${same.length?`<div class="card"><b>قضايا أخرى لنفس الموكل</b>${same.map(x=>`<div onclick="go('detail','${x.id}')">${esc(x.no)} — ${esc(x.type)}</div>`).join('')}</div>`:''}
  ${c.study?`<div class="card"><b>آخر دراسة محفوظة</b><pre class="out">${esc(c.study)}</pre></div>`:''}
  <button class="b a" onclick="aiCase='${c.id}';go('ai')">🤖 دراسة القضية بالذكاء الاصطناعي</button>
  <button class="b s" onclick="go('form','${c.id}')">تعديل</button>
@@ -101,7 +101,7 @@ function detail(){
  <button class="b d" onclick="del('${c.id}')">حذف</button>`;
 }
 function arch(id){const c=S.cases.find(x=>x.id===id);c.archived=!c.archived;save();go('cases')}
-function del(id){if(confirm('حذف القضية نهائياً؟')){S.cases=S.cases.filter(x=>x.id!==id);save();go('cases')}}
+function del(id){if(confirm('حذف القضية نهائياً؟')){const cc=S.cases.find(x=>x.id===id);((cc&&cc.docs)||[]).forEach(d=>dbDel(d.id));S.cases=S.cases.filter(x=>x.id!==id);save();go('cases')}}
 function tom(){
  const L=live().filter(c=>c.date===tomorrow());
  const up=live().filter(c=>c.date>tomorrow()).sort((a,b)=>a.date.localeCompare(b.date));
@@ -157,14 +157,13 @@ function expDoc(){dl('مذكرة.doc',new Blob(['\ufeff<html dir="rtl"><meta cha
 function set(){
  return `<div class="card"><b>الترخيص</b><div class="mu">${ST&&ST.plan==='full'?'نسخة كاملة مفعّلة':'نسخة تجريبية'}</div><input id="lk2" dir="ltr" placeholder="كود التفعيل"><button class="b" onclick="act2()">تفعيل النسخة الكاملة</button><div id="lerr2" class="mu"></div></div>
  
- <div class="card"><b>نسخ احتياطي</b><button class="b" onclick="dl('backup-lawyer.json',new Blob([JSON.stringify(S)],{type:'application/json'}))">تصدير نسخة احتياطية</button>
+ <div class="card"><b>نسخ احتياطي</b><button class="b" onclick="exportAll()">تصدير نسخة احتياطية</button>
  <label>استعادة من ملف</label><input type="file" accept=".json" onchange="restore(this)"></div>
  <div class="card"><b>الاختصاصات</b><div>${S.types.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div><input id="s_t" placeholder="اختصاص جديد"><button class="b s" onclick="addT()">إضافة</button></div>
  <div class="warn">البيانات محفوظة على هذا الجهاز/المتصفح فقط. خذ نسخة احتياطية دورياً.</div>`;
 }
 
 function addT(){const v=$('#s_t').value.trim();if(v&&!S.types.includes(v)){S.types.push(v);save();render()}}
-async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!Array.isArray(d.cases))throw 0;if(confirm('استبدال البيانات الحالية؟')){S=Object.assign(S,d);save();render()}}catch(e){alert('ملف غير صالح')}}
 
 if(S.pw){S.pw='';save()}
 const API='https://lawyer-agent-api.galmohandeson4.workers.dev';
@@ -185,6 +184,63 @@ async function activate(){
  const v=$('#lk').value.trim();
  try{const r=await post('/activate',{device:DEV,code:v});if(r.ok){CODE=v;localStorage.setItem('la_code',v);await status()}else $('#lerr').textContent=r.reason==='used'?'الكود مستخدم على جهاز آخر':'الكود غير صحيح'}
  catch(e){$('#lerr').textContent='تعذر الاتصال بالخادم'}
+}
+
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('la_docs',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function dbPut(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function dbGet(k){const d=await idb();return new Promise((res,rej)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function dbDel(k){try{const d=await idb();d.transaction('f','readwrite').objectStore('f').delete(k)}catch(e){}}
+const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+function sessCard(c){
+ const L=(c.sessions||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
+ return `<div class="card"><b>سجل الجلسات (${L.length})</b>
+ <label>تاريخ الجلسة</label><input type="date" id="s_d" value="${today()}">
+ <label>ماذا حدث في الجلسة</label><textarea id="s_n"></textarea>
+ <label>موعد الجلسة التالية (اختياري)</label><input type="date" id="s_x">
+ <button class="b" onclick="addSession('${c.id}')">تسجيل الجلسة</button>
+ ${L.map(s=>`<div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:8px"><div class="row"><b>${esc(s.date)}</b><button class="b d" style="width:auto;margin:0;padding:4px 10px" onclick="delSession('${c.id}','${s.id}')">✕</button></div><div style="white-space:pre-wrap">${esc(s.note)}</div>${s.next?`<div class="mu">الجلسة التالية: ${esc(s.next)}</div>`:''}</div>`).join('')}</div>`;
+}
+function addSession(id){
+ const c=S.cases.find(x=>x.id===id),d=$('#s_d').value,n=$('#s_n').value.trim(),x=$('#s_x').value;
+ if(!d||!n){alert('أدخل تاريخ الجلسة وما حدث فيها');return}
+ c.sessions=c.sessions||[];
+ const latest=c.sessions.every(s=>s.date<=d);
+ c.sessions.push({id:'s'+Date.now(),date:d,note:n,next:x});
+ if(latest){c.last=n.slice(0,120);if(x)c.date=x}
+ save();render();
+}
+function delSession(cid,sid){if(!confirm('حذف الجلسة؟'))return;const c=S.cases.find(x=>x.id===cid);c.sessions=c.sessions.filter(s=>s.id!==sid);save();render()}
+function docsCard(c){
+ const L=c.docs||[];
+ return `<div class="card"><b>المستندات (${L.length})</b>${L.map(d=>`<div class="row" style="margin-top:8px"><span style="overflow:hidden;text-overflow:ellipsis">${esc(d.name)}<div class="mu">${Math.max(1,Math.round(d.size/1024))} ك.ب</div></span><span style="white-space:nowrap"><button class="b s" style="width:auto;margin:0 4px" onclick="openDoc('${c.id}','${d.id}')">فتح</button><button class="b d" style="width:auto;margin:0" onclick="delDoc('${c.id}','${d.id}')">حذف</button></span></div>`).join('')}
+ <label>إضافة مستندات (صور، PDF، Word)</label><input type="file" multiple onchange="addDocs('${c.id}',this)"></div>`;
+}
+async function addDocs(cid,el){
+ const c=S.cases.find(x=>x.id===cid);c.docs=c.docs||[];
+ for(const f of el.files){const id='d'+Date.now()+Math.floor(Math.random()*1e4);
+  try{await dbPut(id,new Blob([await f.arrayBuffer()],{type:f.type}));c.docs.push({id,name:f.name,type:f.type,size:f.size})}catch(e){alert('تعذر حفظ '+f.name)}}
+ save();render();
+}
+async function openDoc(cid,id){
+ const c=S.cases.find(x=>x.id===cid),d=c.docs.find(x=>x.id===id),b=await dbGet(id);
+ if(!b){alert('الملف غير موجود');return}
+ if((d.type||'').startsWith('image/')){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#000d;z-index:30;display:flex;align-items:center;justify-content:center';const u=URL.createObjectURL(b);o.innerHTML='<img src="'+u+'" style="max-width:100%;max-height:100%">';o.onclick=()=>{URL.revokeObjectURL(u);o.remove()};document.body.appendChild(o);return}
+ try{const C=Capacitor.Plugins,data=(await toB64(b)).split(',')[1];await C.Filesystem.writeFile({path:d.name,data,directory:'CACHE'});const u=await C.Filesystem.getUri({path:d.name,directory:'CACHE'});await C.Share.share({title:d.name,url:u.uri})}catch(e){alert('تعذر فتح الملف')}
+}
+async function delDoc(cid,id){if(!confirm('حذف المستند؟'))return;const c=S.cases.find(x=>x.id===cid);await dbDel(id);c.docs=c.docs.filter(x=>x.id!==id);save();render()}
+async function exportAll(){
+ try{const o=JSON.parse(JSON.stringify(S));o._docs={};
+  for(const c of S.cases)for(const d of (c.docs||[])){const b=await dbGet(d.id);if(b)o._docs[d.id]=await toB64(b)}
+  await dl('backup-lawyer.json',JSON.stringify(o))}catch(e){alert('تعذر التصدير')}
+}
+async function restore(el){
+ try{const d=JSON.parse(await el.files[0].text());if(!Array.isArray(d.cases))throw 0;
+  if(!confirm('استبدال البيانات الحالية؟'))return;
+  const docs=d._docs||{};delete d._docs;
+  for(const id in docs){await dbPut(id,await (await fetch(docs[id])).blob())}
+  S=Object.assign(S,d);save();render();
+ }catch(e){alert('ملف غير صالح')}
 }
 render();sched();status();
 </script></body></html>
