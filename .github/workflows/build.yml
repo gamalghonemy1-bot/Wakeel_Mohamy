@@ -1,7 +1,7 @@
 name: Build APK
 on:
   workflow_dispatch:
-  #push:
+  push:
     branches: [main]
 permissions:
   contents: write
@@ -17,6 +17,17 @@ jobs:
       - run: npm install
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Add microphone permission
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          add='    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n'
+          assert '</manifest>' in s
+          if 'RECORD_AUDIO' not in s:
+              s=s.replace('</manifest>',add+'</manifest>')
+          open(p,'w').write(s)
+          PY
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - name: Publish APK as a release
         env:
