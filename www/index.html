@@ -24,6 +24,9 @@ nav span{display:block;font-size:20px}
 pre.out{white-space:pre-wrap;font-family:inherit;line-height:1.9;margin:0}
 .warn{background:#fff4d6;color:#5c4400;border-radius:8px;padding:8px;font-size:13px}
 #lock[hidden]{display:none}#lock{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;align-items:center;justify-content:center;padding:20px}
+.mw{position:relative;display:block}.mw input,.mw textarea{padding-inline-end:44px}
+.mic{position:absolute;inset-inline-end:6px;top:8px;background:none;border:0;font-size:20px;line-height:1;padding:4px;cursor:pointer}
+.mic.rec{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.3}}
 </style></head><body>
 
 <div id="lock" hidden><div class="card" style="width:100%;max-width:340px;text-align:center"><h2>⚖️ وكيل محامي</h2><p id="lmsg"></p><input id="lk" placeholder="كود التفعيل" dir="ltr"><button class="b" onclick="activate()">تفعيل</button><div id="lerr" class="mu"></div><button class="b s" onclick="exportAll()">تصدير نسخة احتياطية لبياناتك</button></div></div>
@@ -46,7 +49,7 @@ const tabs=[['home','🏠','الرئيسية'],['cases','📁','القضايا']
 function go(v,id){view=v;cur=id??null;render();scrollTo(0,0)}
 function render(){
  $('#nv').innerHTML=tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
- const f={home,cases,form,ai,tom,set,detail}[view];$('#m').innerHTML=f();
+ const f={home,cases,form,ai,tom,set,detail}[view];$('#m').innerHTML=f();addMics();
 }
 const live=()=>S.cases.filter(c=>!c.archived);
 function home(){
@@ -241,6 +244,36 @@ async function restore(el){
   for(const id in docs){await dbPut(id,await (await fetch(docs[id])).blob())}
   S=Object.assign(S,d);save();render();
  }catch(e){alert('ملف غير صالح')}
+}
+
+function addMics(){
+ document.querySelectorAll('#m input,#m textarea').forEach(el=>{
+  const t=(el.getAttribute('type')||'text').toLowerCase();
+  if(el.tagName==='INPUT'&&t!=='text'&&t!=='search')return;
+  if(el.getAttribute('dir')==='ltr'||el.closest('.mw'))return;
+  const w=document.createElement('span');w.className='mw';el.parentNode.insertBefore(w,el);w.appendChild(el);
+  const b=document.createElement('button');b.type='button';b.className='mic';b.textContent='🎤';b.setAttribute('aria-label','إدخال صوتي');b.onclick=()=>dictate(b);w.appendChild(b);
+ });
+}
+async function dictate(btn){
+ const el=btn.parentNode.querySelector('input,textarea');
+ btn.classList.add('rec');
+ try{
+  let text='';
+  const SR=Capacitor.Plugins&&Capacitor.Plugins.SpeechRecognition;
+  if(SR){
+   const av=await SR.available();
+   if(!av.available){alert('التعرف على الصوت غير متاح على هذا الجهاز');return}
+   let p=await SR.checkPermissions();
+   if(p.speechRecognition!=='granted'){p=await SR.requestPermissions();if(p.speechRecognition!=='granted'){alert('اسمح للتطبيق باستخدام الميكروفون من إعدادات الجهاز');return}}
+   const r=await SR.start({language:'ar-EG',maxResults:1,prompt:'تكلّم الآن',partialResults:false,popup:true});
+   text=(r&&r.matches&&r.matches[0])||'';
+  }else if(window.webkitSpeechRecognition){
+   text=await new Promise((res,rej)=>{const r=new webkitSpeechRecognition();r.lang='ar-EG';r.onresult=e=>res(e.results[0][0].transcript);r.onerror=e=>rej(e);r.onend=()=>res('');r.start()});
+  }else{alert('الإدخال الصوتي غير مدعوم هنا');return}
+  if(text){el.value=(el.value?el.value+' ':'')+text;el.dispatchEvent(new Event('input',{bubbles:true}))}
+ }catch(e){}
+ finally{btn.classList.remove('rec')}
 }
 render();sched();status();
 </script></body></html>
