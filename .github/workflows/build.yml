@@ -1,0 +1,64 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: npm install
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Add microphone permission
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          add='    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n'
+          assert '</manifest>' in s
+          if 'RECORD_AUDIO' not in s:
+              s=s.replace('</manifest>',add+'</manifest>')
+          open(p,'w').write(s)
+          PY
+      - name: Sign with fixed key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          B=$(echo "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | grep -o 'MII[A-Za-z0-9+/=]*' | head -1 || true)
+          echo "keystore length: ${#B} (expected: 3532 approx)"
+          echo "$B" | base64 -d > android/app/release.keystore
+          KS_PASS=$(printf %s "$KS_PASS" | tr -d ' \n\r\t')
+          echo "password length: ${#KS_PASS} (expected: 16)"
+          keytool -list -keystore android/app/release.keystore -storepass "$KS_PASS" -alias wakeel > /dev/null || { echo "::error::KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret is wrong"; exit 1; }
+          python3 - <<'PY'
+          import re
+          p='android/app/build.gradle'
+          s=open(p).read()
+          n=s
+          n=re.sub(r"buildTypes\s*\{", "signingConfigs {\n        release {\n            storeFile file('release.keystore')\n            storePassword System.getenv('KS_PASS')\n            keyAlias 'wakeel'\n            keyPassword System.getenv('KS_PASS')\n        }\n    }\n    buildTypes {", n, count=1)
+          n=re.sub(r"(buildTypes\s*\{\s*release\s*\{)", r"\1\n            signingConfig signingConfigs.release", n, count=1)
+          n=re.sub(r"versionCode\s+\d+", "versionCode ${{ github.run_number }}", n, count=1)
+          assert n.count('signingConfigs.release')==1 and n!=s
+          open(p,'w').write(n)
+          PY
+      - name: Build release APK
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          export KS_PASS=$(printf %s "$KS_PASS" | tr -d ' \n\r\t')
+          cd android && chmod +x gradlew && ./gradlew assembleRelease
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk wakeel-mohamy.apk
+          gh release create "build-${{ github.run_number }}" wakeel-mohamy.apk --title "Build ${{ github.run_number }}" --notes "APK"
